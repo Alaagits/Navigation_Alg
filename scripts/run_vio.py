@@ -44,10 +44,11 @@ def parse_args():
                    help="After estimation, launch the interactive 3D viewer + camera panel "
                         "as a frame-by-frame replay of the (causally, online-computed) trajectories")
     p.add_argument("--no-eval", action="store_true", help="Skip Ground-Truth evaluation/plots")
-    p.add_argument("--save-video", default=None, metavar="PATH",
-                   help="Render the frame-by-frame viewer replay to an MP4 file at PATH "
+    p.add_argument("--save-video", nargs="?", const=True, default=None, metavar="PATH",
+                   help="Render the frame-by-frame viewer replay to an MP4 file "
                         "(same draw path as --viewer, captured frame-by-frame -- no screen "
-                        "recording needed). Can be combined with --viewer.")
+                        "recording needed). Can be combined with --viewer. With no PATH, "
+                        "saves to <out>/vio_replay.mp4.")
     p.add_argument("--video-fps", type=float, default=15.0, help="Playback fps baked into --save-video's output")
     p.add_argument("--video-stride", type=int, default=1,
                    help="Render every Nth camera frame to --save-video, for a shorter file on long runs")
@@ -169,9 +170,11 @@ def run(args):
         aligned_poses, gt_poses_matched, _, _ = evaluator.align(history)
         viewer = TrajectoryViewer(history, left_image_paths, aligned_poses, gt_poses_matched)
         if args.save_video:
-            viewer.save_video(args.save_video, fps=args.video_fps, stride=args.video_stride,
+            video_path = (args.save_video if isinstance(args.save_video, str)
+                          else os.path.join(args.out, "vio_replay.mp4"))
+            viewer.save_video(video_path, fps=args.video_fps, stride=args.video_stride,
                                scale=args.video_scale)
-            print(f"Wrote viewer replay video to {args.save_video}")
+            print(f"Wrote viewer replay video to {video_path}")
         if args.viewer:
             viewer.run()
 
