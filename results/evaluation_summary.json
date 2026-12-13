@@ -9,21 +9,21 @@
     "orientation_error_raw_final_deg": 175.97813348245336
   },
   "vision_only": {
-    "ate_rmse_m": 2.3147463989114314,
-    "orientation_rmse_deg": 103.11991864263102,
-    "rpe_rmse_m_per_10frames": 0.06600552130338806,
-    "successful_frame_rate": 0.9979395604395604,
-    "final_running_rmse_m": 2.3147463989114327,
+    "ate_rmse_m": 1.111993520295992,
+    "orientation_rmse_deg": 29.047523200726314,
+    "rpe_rmse_m_per_10frames": 0.06512783650724102,
+    "successful_frame_rate": 0.9958791208791209,
+    "final_running_rmse_m": 1.1119935202959907,
     "orientation_error_raw_initial_deg": 129.06404797958785,
-    "orientation_error_raw_final_deg": 38.49111675920626
+    "orientation_error_raw_final_deg": 132.27219435273892
   },
   "fusion": {
-    "ate_rmse_m": 2.309650222582885,
-    "orientation_rmse_deg": 100.63935593597535,
-    "rpe_rmse_m_per_10frames": 0.1297719698892869,
-    "successful_frame_rate": 0.9979395604395604,
-    "final_running_rmse_m": 2.3096502225828863,
+    "ate_rmse_m": 1.1125839970118216,
+    "orientation_rmse_deg": 29.83609570785226,
+    "rpe_rmse_m_per_10frames": 0.06658930215680492,
+    "successful_frame_rate": 0.9958791208791209,
+    "final_running_rmse_m": 1.1125839970118225,
     "orientation_error_raw_initial_deg": 171.51061121936016,
-    "orientation_error_raw_final_deg": 7.002468864968326
+    "orientation_error_raw_final_deg": 136.53435150251966
   }
 }

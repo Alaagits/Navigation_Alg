@@ -9,9 +9,15 @@ vo:
   stereo_min_disparity: 1.0      # pixels; rejects points effectively at infinity
   stereo_max_disparity: 128.0    # pixels; rejects implausibly-close/erroneous matches
   pnp_reproj_error_px: 2.0       # RANSAC inlier threshold for solvePnPRansac
-  pnp_min_inliers: 15            # minimum inliers to accept a frame-to-frame motion estimate
+  pnp_min_inliers: 15            # minimum inliers to accept a motion/pose estimate
   pnp_confidence: 0.999
   pnp_iterations: 200
+  map_match_radius_m: 3.0         # only landmarks within this of the last pose are map-matching candidates
+  map_min_landmarks_for_pnp: 15   # minimum nearby landmarks before attempting map-based PnP at all
+  map_min_correspondences: 8      # minimum 2D<->3D matches (post ratio+cross-check) before solving map PnP
+  map_max_landmarks: 200000       # soft cap; oldest (least-recently-seen) landmarks evicted beyond this
+  map_max_candidates: 2500        # bounds per-frame Hamming-match cost regardless of nearby-landmark count
+  map_proj_gate_px: 60.0           # reject a map match whose landmark reprojects farther than this from its match
 
 kalman:
   meas_sigma_p: 0.05             # base position measurement std-dev (m) at full confidence

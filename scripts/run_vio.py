@@ -79,7 +79,6 @@ def run(args):
     kf.initialize(init_state.copy())
 
     T_B_C0r = vo.T_body_to_rectified_cam0(reader.T_B_cam0)
-    T_world_C0r = np.eye(4)  # running VO pose in the rectified-cam0 frame
 
     # The vision-only trajectory and the IMU/fusion trajectory each define
     # their OWN world frame: vision's origin/orientation come from the first
@@ -118,9 +117,8 @@ def run(args):
         vo_result = vo.process(img_l, img_r)
 
         visual_update_applied = False
+        T_world_B_vision_raw = se3_compose(vo_result.T_world_c0r, se3_inverse(T_B_C0r))
         if vo_result.success:
-            T_world_C0r = StereoVisualOdometry.compose_world_pose(T_world_C0r, vo_result.T_rel)
-            T_world_B_vision_raw = se3_compose(T_world_C0r, se3_inverse(T_B_C0r))
             if T_align is None:
                 T_align = se3_compose(kf.pose_matrix(), se3_inverse(T_world_B_vision_raw))
             T_world_B_vision = se3_compose(T_align, T_world_B_vision_raw)
@@ -130,7 +128,6 @@ def run(args):
             visual_update_applied = True
             tracking_status = "ok"
         else:
-            T_world_B_vision_raw = se3_compose(T_world_C0r, se3_inverse(T_B_C0r))
             T_world_B_vision = T_world_B_vision_raw if T_align is None else se3_compose(T_align, T_world_B_vision_raw)
             tracking_status = "vision_failed"
 
@@ -144,6 +141,7 @@ def run(args):
             num_orb_matches=vo_result.num_candidate_matches,
             num_pnp_inliers=vo_result.num_pnp_inliers,
             visual_update_applied=visual_update_applied,
+            used_local_map=vo_result.used_local_map,
         )
         history.append(fstate)
         left_image_paths.append(fr.left_path)
@@ -187,14 +185,15 @@ def save_trajectories_csv(history, out_dir):
         path = os.path.join(out_dir, f"trajectory_{name}.csv")
         with open(path, "w") as f:
             f.write("timestamp_s,px,py,pz,qw,qx,qy,qz,tracking_status,"
-                    "num_orb_matches,num_pnp_inliers,visual_update_applied\n")
+                    "num_orb_matches,num_pnp_inliers,visual_update_applied,used_local_map\n")
             for fs in history:
                 T = getattr(fs, attr)
                 q = rot_to_quat(T[:3, :3])
                 p = T[:3, 3]
                 f.write(f"{fs.timestamp_s},{p[0]},{p[1]},{p[2]},"
                         f"{q[0]},{q[1]},{q[2]},{q[3]},{fs.tracking_status},"
-                        f"{fs.num_orb_matches},{fs.num_pnp_inliers},{fs.visual_update_applied}\n")
+                        f"{fs.num_orb_matches},{fs.num_pnp_inliers},{fs.visual_update_applied},"
+                        f"{fs.used_local_map}\n")
     print(f"Wrote trajectory CSVs to {out_dir}/")
 
 

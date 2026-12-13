@@ -52,7 +52,6 @@ def test_vo_on_real_sequence_smoke(reader, vo):
     n_success = 0
     inlier_ratios = []
     positions = [np.zeros(3)]
-    T_world = np.eye(4)
 
     for fr in frames:
         img_l = cv2.imread(fr.left_path, cv2.IMREAD_GRAYSCALE)
@@ -65,8 +64,7 @@ def test_vo_on_real_sequence_smoke(reader, vo):
             n_success += 1
             if result.num_candidate_matches > 0:
                 inlier_ratios.append(result.num_pnp_inliers / result.num_candidate_matches)
-            T_world = StereoVisualOdometry.compose_world_pose(T_world, result.T_rel)
-            positions.append(T_world[:3, 3].copy())
+            positions.append(result.T_world_c0r[:3, 3].copy())
 
     # On an easy, well-textured indoor sequence we expect most frames to
     # track successfully (first frame always "fails" by definition: no prev).
