@@ -1,0 +1,23 @@
+{
+  "imu_only": {
+    "ate_rmse_m": 1093.00278025475,
+    "orientation_rmse_deg": 61.24600617901082,
+    "rpe_rmse_m_per_10frames": 18.102677686915563,
+    "successful_frame_rate": 1.0,
+    "final_running_rmse_m": 1093.0027802547509
+  },
+  "vision_only": {
+    "ate_rmse_m": 2.3500526192734994,
+    "orientation_rmse_deg": 112.68340662067632,
+    "rpe_rmse_m_per_10frames": 0.06629076803431111,
+    "successful_frame_rate": 0.9972527472527473,
+    "final_running_rmse_m": 2.3500526192735003
+  },
+  "fusion": {
+    "ate_rmse_m": 2.3416758375460183,
+    "orientation_rmse_deg": 110.16970890506215,
+    "rpe_rmse_m_per_10frames": 0.12392759610582467,
+    "successful_frame_rate": 0.9972527472527473,
+    "final_running_rmse_m": 2.3416758375460174
+  }
+}

@@ -1,0 +1,7 @@
+numpy
+scipy
+opencv-python>=4.9
+matplotlib
+open3d
+pyyaml
+pytest

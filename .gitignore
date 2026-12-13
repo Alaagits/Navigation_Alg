@@ -1,0 +1,15 @@
+# Dataset (assignment: do not include the dataset archive/folder)
+mav0/
+V1_01_easy.zip
+
+# Course material (not part of the submission's source code)
+slides/
+
+# Python
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+
+# OS
+.DS_Store

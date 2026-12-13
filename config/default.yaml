@@ -1,0 +1,23 @@
+# Centralized thresholds for the VIO pipeline (see README.md "ORB/Hamming
+# matching strategy and thresholds" and "Q/R and noise assumptions" sections
+# for the reasoning behind these values).
+
+vo:
+  orb_n_features: 2000          # ORB keypoints requested per image
+  lowe_ratio: 0.75               # Lowe ratio-test threshold (both stereo and frame-to-frame matching)
+  stereo_max_y_diff_px: 2.0      # rectified epipolar tolerance (pixels) for a left-right match
+  stereo_min_disparity: 1.0      # pixels; rejects points effectively at infinity
+  stereo_max_disparity: 128.0    # pixels; rejects implausibly-close/erroneous matches
+  pnp_reproj_error_px: 2.0       # RANSAC inlier threshold for solvePnPRansac
+  pnp_min_inliers: 15            # minimum inliers to accept a frame-to-frame motion estimate
+  pnp_confidence: 0.999
+  pnp_iterations: 200
+
+kalman:
+  meas_sigma_p: 0.05             # base position measurement std-dev (m) at full confidence
+  meas_sigma_theta: 0.05         # base orientation measurement std-dev (rad) at full confidence
+  reference_inlier_count: 50     # PnP inlier count treated as "full confidence" (R scales above/below this)
+
+init:
+  static_window_s: 2.0           # stationary lead-in window used for gyro-bias / gravity-alignment init
+  gravity_magnitude: 9.81        # m/s^2
