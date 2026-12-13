@@ -12,11 +12,20 @@ import json
 import os
 
 import numpy as np
-import matplotlib
-matplotlib.use("Agg")
-import matplotlib.pyplot as plt
+# A dedicated Agg canvas is attached to each Figure explicitly (below),
+# rather than calling matplotlib.use("Agg") here: that call sets the
+# *global* pyplot backend for the whole process, which would silently break
+# TrajectoryViewer's interactive matplotlib GUI if this module happens to
+# be imported first (as run_vio.py does whenever --viewer is passed) --
+# every subsequent plt.figure()/plt.show() in the process would then be
+# stuck non-interactive too. Building figures directly via
+# matplotlib.figure.Figure + FigureCanvasAgg never touches pyplot's global
+# backend at all, so this module stays headless-safe without affecting
+# anyone else in the process.
+from matplotlib.figure import Figure
+from matplotlib.backends.backend_agg import FigureCanvasAgg
 
-from vio.geometry_utils import umeyama_alignment, se3_inverse, se3_compose, log_so3
+from vio.geometry_utils import umeyama_alignment, se3_inverse, se3_compose, log_so3, quat_to_rot
 
 
 def _nearest_match(t_query, t_ref):
@@ -74,6 +83,29 @@ class TrajectoryEvaluator:
         est_t = np.array([fs.timestamp_s for fs in history])
         tracking_ok = np.array([fs.tracking_status == "ok" for fs in history])
 
+        # Raw (pre-Umeyama) orientation error per trajectory: the single
+        # rigid alignment in align() is fit from *positions* only (per the
+        # assignment's no-scale-fitting SE(3) alignment), so it cannot undo
+        # a time-varying orientation bias. Initial yaw is unobservable from
+        # gravity alone (Sec. 9), so every trajectory starts from the same,
+        # essentially arbitrary, heading offset against Ground Truth's own
+        # (equally arbitrary) world-frame convention; comparing raw (not
+        # aligned) orientation against Ground Truth over time shows whether
+        # that initial offset is actually being corrected as evidence
+        # accumulates, which the aligned summary RMSE alone cannot show.
+        raw_poses = {
+            "imu_only": [fs.pose_imu_only for fs in history],
+            "vision_only": [fs.pose_vision_only for fs in history],
+            "fusion": [fs.pose_fusion for fs in history],
+        }
+        raw_orient_errs_deg = {}
+        for name, poses in raw_poses.items():
+            errs = [
+                np.degrees(np.linalg.norm(log_so3(T_est[:3, :3].T @ quat_to_rot(q_gt))))
+                for T_est, q_gt in zip(poses, gt_quat_matched)
+            ]
+            raw_orient_errs_deg[name] = np.array(errs)
+
         summary = {}
         aligned_positions = {}
         for name, poses in aligned_poses.items():
@@ -86,7 +118,6 @@ class TrajectoryEvaluator:
 
             orient_errs = []
             for T_est, q_gt in zip(poses, gt_quat_matched):
-                from vio.geometry_utils import quat_to_rot
                 R_gt = quat_to_rot(q_gt)
                 dR = T_est[:3, :3].T @ R_gt
                 orient_errs.append(np.linalg.norm(log_so3(dR)))
@@ -119,12 +150,21 @@ class TrajectoryEvaluator:
                 "rpe_rmse_m_per_%dframes" % rpe_delta_frames: rpe_rmse,
                 "successful_frame_rate": success_rate,
                 "final_running_rmse_m": float(running_rmse[-1]),
+                # Raw (unaligned) orientation error at the start and end of
+                # the run -- see raw_orient_errs_deg comment above. A large
+                # initial value that shrinks by the end indicates the
+                # estimator is correcting the unobservable initial-yaw
+                # offset as evidence accumulates, which orientation_rmse_deg
+                # (RMS'd over the whole, aligned run) alone does not show.
+                "orientation_error_raw_initial_deg": float(raw_orient_errs_deg[name][0]),
+                "orientation_error_raw_final_deg": float(raw_orient_errs_deg[name][-1]),
             }
 
             self._plot_position_error(est_t, aligned_pos, gt_pos_matched, pos_err, running_rmse, name, out_dir)
 
         self._plot_3d_trajectories(aligned_positions, gt_pos_matched, out_dir)
         self._plot_xy_top_down(aligned_positions, gt_pos_matched, out_dir)
+        self._plot_orientation_error_raw(est_t, raw_orient_errs_deg, out_dir)
 
         with open(os.path.join(out_dir, "evaluation_summary.json"), "w") as f:
             json.dump(summary, f, indent=2)
@@ -151,7 +191,8 @@ class TrajectoryEvaluator:
                                          "trajectories_3d_zoom.png", zoom=True)
 
     def _plot_3d_trajectories_impl(self, aligned_positions, gt_pos, out_dir, filename, zoom):
-        fig = plt.figure(figsize=(8, 7))
+        fig = Figure(figsize=(8, 7))
+        FigureCanvasAgg(fig)
         ax = fig.add_subplot(111, projection="3d")
         for name, pos in aligned_positions.items():
             ax.plot(pos[:, 0], pos[:, 1], pos[:, 2], label=name, color=self._COLORS[name])
@@ -163,7 +204,6 @@ class TrajectoryEvaluator:
         ax.legend()
         ax.set_title("3D Trajectories vs Ground Truth" + (" (zoomed, excl. IMU-only)" if zoom else ""))
         fig.savefig(os.path.join(out_dir, filename), dpi=150)
-        plt.close(fig)
 
     @staticmethod
     def _set_equal_limits_3d(ax, pts, pad_frac=0.1):
@@ -182,7 +222,9 @@ class TrajectoryEvaluator:
                                      "trajectories_xy_topdown_zoom.png", zoom=True)
 
     def _plot_xy_top_down_impl(self, aligned_positions, gt_pos, out_dir, filename, zoom):
-        fig, ax = plt.subplots(figsize=(7, 7))
+        fig = Figure(figsize=(7, 7))
+        FigureCanvasAgg(fig)
+        ax = fig.add_subplot(111)
         for name, pos in aligned_positions.items():
             ax.plot(pos[:, 0], pos[:, 1], label=name, color=self._COLORS[name])
         ax.plot(gt_pos[:, 0], gt_pos[:, 1], label="ground_truth", color="black", linestyle="--")
@@ -196,11 +238,12 @@ class TrajectoryEvaluator:
         ax.set_aspect("equal", adjustable="box" if zoom else "datalim")
         ax.legend(); ax.set_title("XY Top-Down View vs Ground Truth" + (" (zoomed, excl. IMU-only)" if zoom else ""))
         fig.savefig(os.path.join(out_dir, filename), dpi=150)
-        plt.close(fig)
 
     def _plot_position_error(self, t, aligned_pos, gt_pos, pos_err, running_rmse, name, out_dir):
         axis_err = aligned_pos - gt_pos  # signed per-axis error
-        fig, axes = plt.subplots(3, 1, figsize=(9, 9), sharex=True)
+        fig = Figure(figsize=(9, 9))
+        FigureCanvasAgg(fig)
+        axes = fig.subplots(3, 1, sharex=True)
         axes[0].plot(t, axis_err[:, 0], label="X")
         axes[0].plot(t, axis_err[:, 1], label="Y")
         axes[0].plot(t, axis_err[:, 2], label="Z")
@@ -215,4 +258,24 @@ class TrajectoryEvaluator:
         axes[2].set_xlabel("Time [s]")
         fig.tight_layout()
         fig.savefig(os.path.join(out_dir, f"error_{name}.png"), dpi=150)
-        plt.close(fig)
+
+    def _plot_orientation_error_raw(self, t, raw_orient_errs_deg, out_dir):
+        """Raw (pre-Umeyama) orientation error vs Ground Truth, all three
+        trajectories on one plot. See the comment at the computation site in
+        evaluate_and_plot(): this intentionally does NOT use the aligned
+        poses, because the single rigid alignment is fit from positions only
+        and cannot undo a time-varying orientation bias -- the point of this
+        plot is to show that time variation (in particular, whether the
+        large, unobservable initial-yaw offset shrinks as visual updates
+        accumulate) directly, rather than hide it inside one RMSE number."""
+        fig = Figure(figsize=(9, 5))
+        FigureCanvasAgg(fig)
+        ax = fig.add_subplot(111)
+        for name, errs in raw_orient_errs_deg.items():
+            ax.plot(t, errs, label=name, color=self._COLORS[name])
+        ax.set_xlabel("Time [s]")
+        ax.set_ylabel("Orientation error vs Ground Truth [deg]")
+        ax.set_title("Raw (Unaligned) Orientation Error vs Time")
+        ax.legend()
+        fig.tight_layout()
+        fig.savefig(os.path.join(out_dir, "orientation_error_raw.png"), dpi=150)

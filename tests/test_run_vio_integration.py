@@ -20,7 +20,8 @@ def run_result(tmp_path_factory):
     out_dir = str(tmp_path_factory.mktemp("vio_integration_out"))
     args = argparse_namespace(data=DATA_ROOT, config=run_vio.DEFAULT_CONFIG_PATH,
                                max_frames=40, out=out_dir, static_window_s=None,
-                               viewer=False, no_eval=False)
+                               viewer=False, no_eval=False, save_video=None,
+                               video_fps=15.0, video_stride=1)
     history = run_vio.run(args)
     return history, out_dir
 

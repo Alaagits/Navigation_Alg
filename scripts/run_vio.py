@@ -44,6 +44,17 @@ def parse_args():
                    help="After estimation, launch the interactive 3D viewer + camera panel "
                         "as a frame-by-frame replay of the (causally, online-computed) trajectories")
     p.add_argument("--no-eval", action="store_true", help="Skip Ground-Truth evaluation/plots")
+    p.add_argument("--save-video", default=None, metavar="PATH",
+                   help="Render the frame-by-frame viewer replay to an MP4 file at PATH "
+                        "(same draw path as --viewer, captured frame-by-frame -- no screen "
+                        "recording needed). Can be combined with --viewer.")
+    p.add_argument("--video-fps", type=float, default=15.0, help="Playback fps baked into --save-video's output")
+    p.add_argument("--video-stride", type=int, default=1,
+                   help="Render every Nth camera frame to --save-video, for a shorter file on long runs")
+    p.add_argument("--video-scale", type=float, default=0.5,
+                   help="Downsize each captured frame by this factor before writing to --save-video "
+                        "(the figure canvas renders at 2x on a Retina display, so 0.5 recovers its "
+                        "nominal pixel size and roughly quarters the file size)")
     return p.parse_args()
 
 
@@ -145,20 +156,26 @@ def run(args):
     save_trajectories_csv(history, args.out)
 
     evaluator = None
-    if not args.no_eval or args.viewer:
+    needs_viewer = args.viewer or args.save_video
+    if not args.no_eval or needs_viewer:
         from vio.trajectory_evaluator import TrajectoryEvaluator
         evaluator = TrajectoryEvaluator(reader)
     if not args.no_eval:
         evaluator.evaluate_and_plot(history, args.out)
 
-    if args.viewer:
+    if needs_viewer:
         from vio.trajectory_viewer import TrajectoryViewer
         # Reuse the evaluator's single rigid (no-scale) GT alignment so the
         # viewer's overlay is directly comparable to the saved evaluation
         # plots -- all trajectories and GT rendered in one common frame.
         aligned_poses, gt_poses_matched, _, _ = evaluator.align(history)
         viewer = TrajectoryViewer(history, left_image_paths, aligned_poses, gt_poses_matched)
-        viewer.run()
+        if args.save_video:
+            viewer.save_video(args.save_video, fps=args.video_fps, stride=args.video_stride,
+                               scale=args.video_scale)
+            print(f"Wrote viewer replay video to {args.save_video}")
+        if args.viewer:
+            viewer.run()
 
     return history
 

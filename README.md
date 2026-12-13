@@ -33,8 +33,9 @@ copied from reference data, and Ground Truth is never read by the estimators
 - NumPy, SciPy
 - OpenCV (`opencv-python` ≥ 4.9) — ORB, BFMatcher, `stereoRectify`,
   `triangulatePoints`, `solvePnPRansac`
-- Matplotlib — evaluation plots
-- Open3D — interactive 3D viewer GUI
+- Matplotlib — evaluation plots, and the interactive 3D viewer GUI (3D
+  trajectory axes + camera panel + Play/Step/Restart/Speed/visibility
+  widgets, replacing an earlier Open3D-based viewer; see §5)
 - PyYAML — calibration and config parsing
 - pytest — unit/integration tests
 
@@ -74,7 +75,7 @@ vio/
   stereo_vo.py              StereoVisualOdometry
   imu_propagation.py        IMUPropagation
   kalman_fusion.py           KalmanFusion (ESKF)
-  trajectory_viewer.py       TrajectoryViewer (Open3D GUI + camera panel)
+  trajectory_viewer.py       TrajectoryViewer (matplotlib GUI + camera panel)
   trajectory_evaluator.py    TrajectoryEvaluator
 config/default.yaml         thresholds / noise parameters
 scripts/run_vio.py           CLI entrypoint
@@ -101,9 +102,17 @@ results/                     generated CSVs + evaluation plots (gitignored conte
 - **`KalmanFusion`** — the error-state EKF (see §7).
 - **`TrajectoryEvaluator`** — single rigid (no-scale) SE(3) alignment to Ground
   Truth, ATE/RPE/running-RMSE, and all evaluation plots.
-- **`TrajectoryViewer`** — Open3D GUI replay of the stored run: growing
-  trajectories, camera frustum, Play/Pause/Step/Restart/speed, visibility
-  toggles, status panel, and a synchronized `cv2` camera-image window.
+- **`TrajectoryViewer`** — single-window matplotlib GUI replay of the stored
+  run: growing 3D trajectories, camera frustum, Play/Step/Restart/speed,
+  per-trajectory visibility checkboxes, a status panel, and a synchronized
+  camera-image panel (ORB keypoints overlaid) in the same window. An
+  earlier version used Open3D's GUI module with a separate `cv2` window for
+  the camera panel; both were replaced after Open3D's GUI/Filament
+  rendering stack proved incompatible with this environment (a bare,
+  minimal Open3D GUI window with no application logic also flashed/didn't
+  respond to clicks), isolating the problem to that library/environment
+  pairing rather than anything application-specific. matplotlib's native
+  backend does not hit this.
 
 ## 6. Coordinate Frames & Conventions
 
@@ -281,6 +290,33 @@ From a 2 s stationary lead-in window (`DatasetReader.get_initial_static_imu`):
 - IMU-only and (early in a run) Vision-only trajectories are expected, by
   design, to drift/misbehave over long horizons — this is the whole point of
   comparison, not a bug.
+- **`orientation_rmse_deg` in `evaluation_summary.json` is large (~60-103°)
+  and, taken alone, looks alarming — it is not a bug, and here is why.**
+  Initial yaw is unobservable from gravity alone (§9), so every trajectory's
+  world-frame heading starts offset from Ground Truth's own (equally
+  arbitrary) heading convention by some essentially random amount — on
+  `V1_01_easy` with this pipeline, that offset happens to be ~171.5°
+  (verified to be a rotation almost exactly about the vertical/gravity axis,
+  i.e. pure yaw, not a roll/pitch bug). The single rigid Umeyama alignment
+  used for the summary metrics is fit from *positions only* (per the
+  assignment's no-scale-fitting SE(3) alignment), so it cannot undo a
+  *time-varying* orientation bias, and `orientation_rmse_deg` — RMS'd over
+  the whole aligned run — ends up dominated by this unavoidable initial
+  offset rather than reflecting how well the estimator is actually tracking
+  orientation.
+  What matters instead is whether that initial offset shrinks as evidence
+  accumulates, which `results/orientation_error_raw.png` shows directly
+  (raw, pre-alignment orientation error vs. time, all three trajectories):
+  IMU-only's error stays flat (~171° → ~176°, as expected — no visual
+  correction, so the arbitrary initial yaw never gets fixed), while
+  **Fusion's error shrinks from the same ~171.5° initial offset down to
+  ~7° by the end of the run**, and Vision-only similarly converges
+  (~129° → ~38°). This is exactly the intended behavior of the EKF's
+  orientation correction: it starts from the same ambiguous initial heading
+  as IMU-only, and corrects it using only causal visual measurements (never
+  Ground Truth). The per-trajectory `orientation_error_raw_initial_deg` /
+  `orientation_error_raw_final_deg` fields in `evaluation_summary.json`
+  record the same before/after numbers.
 
 ## 11. Outputs
 
@@ -292,5 +328,10 @@ From a 2 s stationary lead-in window (`DatasetReader.get_initial_static_imu`):
   from the axis scaling, for a legible vision/fusion/GT comparison.
 - `results/error_{imu_only,vision_only,fusion}.png` — per-axis error, |error|,
   and running RMSE vs. time.
+- `results/orientation_error_raw.png` — raw (pre-alignment) orientation error
+  vs. Ground Truth over time, all three trajectories on one plot; see §10 for
+  why this (not the single `orientation_rmse_deg` number) is the right way to
+  read orientation accuracy here.
 - `results/evaluation_summary.json` — ATE RMSE, orientation RMSE, RPE
-  (10-frame baseline), successful-frame rate, per trajectory.
+  (10-frame baseline), successful-frame rate, and raw initial/final
+  orientation error (§10), per trajectory.
